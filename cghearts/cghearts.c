@@ -935,8 +935,33 @@ deal (void)
 
 /* The score sheet. */
 
+static gboolean sheet_again;
+
 static void
-score_sheet (void)
+sheet_play_again (GtkWidget *widget, gpointer data)
+{
+  (void) widget;
+  (void) data;
+  sheet_again = TRUE;
+  gtk_widget_destroy (score_dialog);
+}
+
+/* Every way of closing the sheet of a finished game answers once,
+ * after it is gone. */
+static void
+sheet_answered (GtkWidget *widget, gpointer data)
+{
+  (void) widget;
+  (void) data;
+  if (sheet_again)
+    new_game ();
+}
+
+/* With result, the sheet of a finished game: it says who won and asks
+ * for another game itself, modal. A question in a dialog of its own
+ * beside the sheet could end up behind it, out of reach. */
+static void
+score_sheet (const gchar *result)
 {
   GtkWidget *grid, *button;
   gint h, p;
@@ -986,19 +1011,26 @@ score_sheet (void)
   gtk_box_pack_start (GTK_BOX (GTK_DIALOG (score_dialog)->vbox), grid,
                       TRUE, TRUE, 0);
 
-  button = games_dialog_add_button (score_dialog, _("OK"));
+  if (result)
+    {
+      GtkWidget *label = gtk_label_new (result);
+
+      gtk_misc_set_padding (GTK_MISC (label), 16, 8);
+      gtk_box_pack_start (GTK_BOX (GTK_DIALOG (score_dialog)->vbox), label,
+                          FALSE, FALSE, 0);
+      gtk_window_set_modal (GTK_WINDOW (score_dialog), TRUE);
+      sheet_again = FALSE;
+      gtk_signal_connect (GTK_OBJECT (score_dialog), "destroy",
+                          GTK_SIGNAL_FUNC (sheet_answered), NULL);
+      button = games_dialog_add_button (score_dialog, _("Play Again"));
+      gtk_signal_connect (GTK_OBJECT (button), "clicked",
+                          GTK_SIGNAL_FUNC (sheet_play_again), NULL);
+    }
+  button = games_dialog_add_button (score_dialog, result ? _("Close") : _("OK"));
   gtk_signal_connect_object (GTK_OBJECT (button), "clicked",
                              GTK_SIGNAL_FUNC (gtk_widget_destroy),
                              GTK_OBJECT (score_dialog));
   gtk_widget_show_all (score_dialog);
-}
-
-static void
-play_again (gboolean yes, gpointer data)
-{
-  (void) data;
-  if (yes)
-    new_game ();
 }
 
 /* The next hand once the score sheet is closed. */
@@ -1056,7 +1088,7 @@ hand_over (void)
   if (p == N_PLAYERS)
     {
       prompt (_("The hand is over."));
-      score_sheet ();
+      score_sheet (NULL);
       gtk_signal_connect (GTK_OBJECT (score_dialog), "destroy",
                           GTK_SIGNAL_FUNC (sheet_closed), NULL);
       return;
@@ -1069,7 +1101,6 @@ hand_over (void)
       best = now[p];
   for (p = 0; p < N_PLAYERS; p++)
     n_best += now[p] == best;
-  score_sheet ();
   if (now[SOUTH] == best && n_best == 1)
     g_snprintf (text, sizeof text, _("You won the game!"));
   else if (now[SOUTH] == best)
@@ -1084,8 +1115,7 @@ hand_over (void)
                   _(player_names[p]));
     }
   prompt (text);
-  games_question (GTK_WINDOW (window), _("Hearts"), text,
-                  _("Play Again"), _("Close"), play_again, NULL);
+  score_sheet (text);
 }
 
 static void
@@ -1372,7 +1402,7 @@ menu_callback (gpointer data, guint action, GtkWidget *widget)
       new_game ();
       break;
     case SCORE:
-      score_sheet ();
+      score_sheet (NULL);
       break;
     case DECK:
       deck ();
