@@ -637,18 +637,23 @@ you_won (void)
         time = games_format_time (seconds);
         place = games_scores_add (APPNAME, GAMES_SCORES_TIME, game_map, seconds);
         if (place) {
-                games_scores_show (GTK_WINDOW (window), _("Mahjong Scores"),
-                                   APPNAME, GAMES_SCORES_TIME,
-                                   score_categories, n_maps, _("Map:"),
-                                   game_map, place);
+                /* Asked in the scores' own dialog: a second one beside
+                 * it could end up behind it, out of reach. */
                 text = g_strdup_printf (_("Fantastic! %s!\n"
                                           "You have reached #%d in the Top Ten.\n\n"
                                           "Another game?"), time, place);
-        } else
+                games_scores_ask (GTK_WINDOW (window), _("Mahjong Scores"),
+                                  APPNAME, GAMES_SCORES_TIME,
+                                  score_categories, n_maps, _("Map:"),
+                                  game_map, place, text, _("Yes"), _("No"),
+                                  new_game_reply_callback, NULL);
+        } else {
                 text = g_strdup_printf (_("Great!\nYou made it in %s.\n\n"
                                           "Another game?"), time);
-        games_question (GTK_WINDOW (window), _(APPNAME_LONG), text,
-                        _("Yes"), _("No"), new_game_reply_callback, NULL);
+                games_question (GTK_WINDOW (window), _(APPNAME_LONG), text,
+                                _("Yes"), _("No"), new_game_reply_callback,
+                                NULL);
+        }
         g_free (text);
         g_free (time);
 }

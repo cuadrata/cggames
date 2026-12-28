@@ -97,6 +97,16 @@ void games_message (GtkWindow *parent, const gchar *title,
 void games_question (GtkWindow *parent, const gchar *title,
                      const gchar *text, const gchar *yes, const gchar *no,
                      GamesAnswerFunc func, gpointer data);
+/* The scores as games_scores_show() shows them, with a question above
+ * them and its two buttons in place of Close: for a game won into the
+ * scores, as one dialog. Modal like games_question(), and answered the
+ * same way. */
+void games_scores_ask (GtkWindow *parent, const gchar *title,
+                       const gchar *game, GamesScoreStyle style,
+                       const GamesScoreCategory *categories, gint n_categories,
+                       const gchar *chooser, const gchar *category, gint place,
+                       const gchar *text, const gchar *yes, const gchar *no,
+                       GamesAnswerFunc func, gpointer data);
 /* Asks with a button for each of the NULL-ended buttons, the first the
  * default; func gets the index of the one clicked, or -1 if the
  * dialog was closed otherwise, once it is gone. */

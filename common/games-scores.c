@@ -221,6 +221,9 @@ typedef struct
   GtkWidget *clist;
   gchar *highlight;             /* category of the place to highlight */
   gint place;
+  GamesAnswerFunc func;         /* when the dialog asks a question */
+  gpointer data;
+  gboolean yes;
 } ScoresView;
 
 static void
@@ -281,6 +284,9 @@ scores_view_destroy (GtkWidget *dialog, gpointer data)
   ScoresView *view = data;
 
   (void) dialog;
+  /* Every way of closing the dialog answers once, after it is gone. */
+  if (view->func)
+    view->func (view->yes, view->data);
   g_free (view->game);
   g_free (view->highlight);
   g_free (view);
@@ -299,11 +305,27 @@ scores_unselect (GtkCList *clist, gint row, gint column, GdkEvent *event,
     gtk_clist_select_row (clist, row, 0);
 }
 
-void
-games_scores_show (GtkWindow *parent, const gchar *title, const gchar *game,
-                   GamesScoreStyle style,
-                   const GamesScoreCategory *categories, gint n_categories,
-                   const gchar *chooser, const gchar *category, gint place)
+static void
+scores_yes (GtkWidget *button, gpointer data)
+{
+  GtkWidget *dialog = data;
+  ScoresView *view = gtk_object_get_user_data (GTK_OBJECT (dialog));
+
+  (void) button;
+  view->yes = TRUE;
+  gtk_widget_destroy (dialog);
+}
+
+/* The scores, and with text a question over them: one dialog, as two
+ * on the same window are kept in no order, and the scores over a modal
+ * question leave neither in reach. */
+static void
+scores_dialog (GtkWindow *parent, const gchar *title, const gchar *game,
+               GamesScoreStyle style,
+               const GamesScoreCategory *categories, gint n_categories,
+               const gchar *chooser, const gchar *category, gint place,
+               const gchar *text, const gchar *yes, const gchar *no,
+               GamesAnswerFunc func, gpointer data)
 {
   ScoresView *view = g_new0 (ScoresView, 1);
   GtkWidget *dialog, *vbox, *button, *scrolled;
@@ -314,13 +336,25 @@ games_scores_show (GtkWindow *parent, const gchar *title, const gchar *game,
   view->style = style;
   view->highlight = g_strdup (category);
   view->place = place;
+  view->func = func;
+  view->data = data;
 
   dialog = games_dialog_new (parent, title);
+  gtk_object_set_user_data (GTK_OBJECT (dialog), view);
   gtk_signal_connect (GTK_OBJECT (dialog), "destroy",
                       GTK_SIGNAL_FUNC (scores_view_destroy), view);
   vbox = GTK_DIALOG (dialog)->vbox;
   gtk_container_set_border_width (GTK_CONTAINER (vbox), 8);
   gtk_box_set_spacing (GTK_BOX (vbox), 8);
+
+  if (text)
+    {
+      GtkWidget *label = gtk_label_new (text);
+
+      gtk_window_set_modal (GTK_WINDOW (dialog), TRUE);
+      gtk_misc_set_padding (GTK_MISC (label), 8, 4);
+      gtk_box_pack_start (GTK_BOX (vbox), label, FALSE, FALSE, 0);
+    }
 
   for (i = 0; i < n_categories; i++)
     if (strcmp (categories[i].key, category) == 0)
@@ -377,9 +411,40 @@ games_scores_show (GtkWindow *parent, const gchar *title, const gchar *game,
 
   scores_view_fill (view, categories[current].key);
 
-  button = games_dialog_add_button (dialog, _("Close"));
+  if (text)
+    {
+      button = games_dialog_add_button (dialog, yes);
+      gtk_signal_connect (GTK_OBJECT (button), "clicked",
+                          GTK_SIGNAL_FUNC (scores_yes), dialog);
+    }
+  button = games_dialog_add_button (dialog, text ? no : _("Close"));
   gtk_signal_connect_object (GTK_OBJECT (button), "clicked",
                              GTK_SIGNAL_FUNC (gtk_widget_destroy),
                              GTK_OBJECT (dialog));
   gtk_widget_show_all (dialog);
+}
+
+void
+games_scores_show (GtkWindow *parent, const gchar *title, const gchar *game,
+                   GamesScoreStyle style,
+                   const GamesScoreCategory *categories, gint n_categories,
+                   const gchar *chooser, const gchar *category, gint place)
+{
+  scores_dialog (parent, title, game, style, categories, n_categories,
+                 chooser, category, place, NULL, NULL, NULL, NULL, NULL);
+}
+
+void
+games_scores_ask (GtkWindow *parent, const gchar *title, const gchar *game,
+                  GamesScoreStyle style,
+                  const GamesScoreCategory *categories, gint n_categories,
+                  const gchar *chooser, const gchar *category, gint place,
+                  const gchar *text, const gchar *yes, const gchar *no,
+                  GamesAnswerFunc func, gpointer data)
+{
+  g_return_if_fail (text != NULL);
+  g_return_if_fail (func != NULL);
+
+  scores_dialog (parent, title, game, style, categories, n_categories,
+                 chooser, category, place, text, yes, no, func, data);
 }
